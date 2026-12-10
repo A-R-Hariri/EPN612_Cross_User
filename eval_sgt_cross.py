@@ -17,10 +17,10 @@ from models import MHCNN
 
 
 USER_SGT_ROOT = "user_sgt"
-N_USERS       = 16
-VAL_REP       = [5]           # rep 5 is the held-out validation rep
-OUT_CSV       = "per_subject_model_sgt2.csv"
-SHUFFLE       = True         # shuffle each user's windows before inference
+N_USERS = 16
+VAL_REP = [5]           # rep 5 is the held-out validation rep
+OUT_CSV = "per_subject_model_sgt2.csv"
+SHUFFLE = True         # shuffle each user's windows before inference
 SHUFFLE_SEED  = 42
 
 pop_mean = np.array([-0.70885944, -0.74997824, -0.47742087, -0.73471236,
@@ -35,11 +35,11 @@ def remap_labels(labels, mapping=mapping):
     return np.array([mapping[x] for x in labels])
 
 MODELS = [
-    ("cross_mhcnn_raw_base",       "model_state_dict", False, False),
-    ("cross_mhcnn_raw_1va",        "model_state_dict", False, False),
-    ("cross_mhcnn_raw_base-rn",    "model_state_dict", True,  False),
-    ("cross_mhcnn_raw_rest",       "model_state_dict", False, False),
-    ("cross_mhcnn_raw_trp",        "model_state_dict", False, False),
+    ("cross_mhcnn_raw_base", "model_state_dict", False, False),
+    ("cross_mhcnn_raw_1va", "model_state_dict", False, False),
+    ("cross_mhcnn_raw_base-rn", "model_state_dict", True,  False),
+    ("cross_mhcnn_raw_rest", "model_state_dict", False, False),
+    ("cross_mhcnn_raw_trp", "model_state_dict", False, False),
     ("cross_mhcnn_segmented_base", "model_state_dict", False, True),
 ]
 
@@ -58,9 +58,9 @@ def extract_active_segment(emg_data, window_size=5, threshold=0.25,
     total_original = total_kept = 0
 
     for i in range(len(emg_data.data)):
-        data_i  = np.asarray(emg_data.data[i])
+        data_i = np.asarray(emg_data.data[i])
         class_i = np.asarray(emg_data.classes[i])
-        rep_i   = np.asarray(emg_data.reps[i])
+        rep_i = np.asarray(emg_data.reps[i])
         # subj_i  = np.asarray(emg_data.subjects[i])
 
         t, ch = data_i.shape
@@ -110,7 +110,7 @@ def extract_active_segment(emg_data, window_size=5, threshold=0.25,
 
         if len(active_indices) > 1:
             start_idx = active_indices[0]
-            end_idx   = active_indices[-1] + 1
+            end_idx = active_indices[-1] + 1
         else:
             start_idx, end_idx = 0, t
 
@@ -125,10 +125,10 @@ def extract_active_segment(emg_data, window_size=5, threshold=0.25,
         seg_reps.append(rep_i[start_idx:end_idx])
         # seg_subjects.append(subj_i[start_idx:end_idx])
         seg_sb.append(np.array([[start_idx]] * (end_idx - start_idx)))
-        seg_se.append(np.array([[end_idx]]   * (end_idx - start_idx)))
+        seg_se.append(np.array([[end_idx]] * (end_idx - start_idx)))
 
     pct_removed = 100 * (total_original - total_kept) / max(1, total_original)
-    print(f"    Segmentation: {pct_removed:.1f}% of samples removed")
+    print(f" Segmentation: {pct_removed:.1f}% of samples removed")
 
     return seg_data, seg_classes, seg_reps, seg_subjects, seg_sb, seg_se
 
@@ -203,17 +203,17 @@ def infer(model, windows, labels, use_rn=False):
             xb = rn(xb)
         preds.append(model(xb).argmax(1).item())
 
-    preds  = np.array(preds)
+    preds = np.array(preds)
     labels = labels.astype(int)
 
-    acc     = (preds == labels).mean()
-    act_m   = labels != 0
+    acc = (preds == labels).mean()
+    act_m = labels != 0
     act_acc = (preds[act_m] == labels[act_m]).mean() if act_m.any() else np.nan
-    cm      = confusion_matrix(labels, preds, labels=np.arange(CLASSES))
+    cm = confusion_matrix(labels, preds, labels=np.arange(CLASSES))
     with np.errstate(divide="ignore", invalid="ignore"):
         per_cls = np.diag(cm) / cm.sum(axis=1)
     bal_acc = np.nanmean(per_cls)
-    f1      = f1_score(labels, preds, average="macro", zero_division=0)
+    f1 = f1_score(labels, preds, average="macro", zero_division=0)
 
     return acc, act_acc, bal_acc, f1
 
@@ -275,7 +275,7 @@ def main():
 
         print(f"\n{sep}")
         tags = []
-        if use_rn:  tags.append("RunningNorm")
+        if use_rn: tags.append("RunningNorm")
         if use_seg: tags.append("segmented")
         print(f"Model: {name}" + (f"  [{', '.join(tags)}]" if tags else ""))
         print(sep)
@@ -283,7 +283,7 @@ def main():
         try:
             model = load_model(name, ckpt_key)
         except Exception as e:
-            print(f"  Failed to load checkpoint: {e}")
+            print(f"Failed to load checkpoint: {e}")
             continue
 
         primary = "seg" if use_seg else "raw"
@@ -302,7 +302,7 @@ def main():
             if primary in metrics:
                 acc, act_acc, bal_acc, f1 = metrics[primary]
                 rows.append((acc, act_acc, bal_acc, f1))
-                print(f"  User {uid:2d}  acc={acc*100:5.1f}%  "
+                print(f"User {uid:2d}  acc={acc*100:5.1f}%  "
                       f"act={act_acc*100:5.1f}%  "
                       f"bal={bal_acc*100:5.1f}%  "
                       f"f1={f1*100:5.1f}%")

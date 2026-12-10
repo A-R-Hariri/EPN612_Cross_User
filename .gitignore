@@ -22,6 +22,7 @@
 /paper3
 /runnorm_diagnostic
 emg_epn100.py
+fitts_analysis.py
 *test*
 *.csv
 *.xlsx

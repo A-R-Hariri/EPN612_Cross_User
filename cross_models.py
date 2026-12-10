@@ -16,10 +16,10 @@ from utils import *
 from models import *
 
 # config
-MODE      = "train"
+MODE = "train"
 MMAP_MODE = 'r'
 SAVE_CHKP = True
-N_SUB     = 4       # sub-windows for LSTM_SubRMS (4 × 50ms)
+N_SUB = 4       # sub-windows for LSTM_SubRMS (4 × 50ms)
 SAMPLING_RATE = 200
 
 
@@ -27,30 +27,30 @@ SAMPLING_RATE = 200
 dist.init_process_group(backend="nccl")
 LOCAL_RANK = int(os.environ["LOCAL_RANK"])
 WORLD_SIZE = dist.get_world_size()
-RANK       = dist.get_rank()
+RANK = dist.get_rank()
 torch.cuda.set_device(LOCAL_RANK)
-DEVICE  = f"cuda:{LOCAL_RANK}"
+DEVICE = f"cuda:{LOCAL_RANK}"
 IS_MAIN = (RANK == 0)
 
 SEED = 13 + RANK
 random.seed(SEED); np.random.seed(SEED); torch.manual_seed(SEED)
 
 feature_groups = {
-    'HTD':   ['MAV', 'ZC', 'SSC', 'WL'],
-    'TSTD':  ['MAVFD','DASDV','WAMP','ZC','MFL','SAMPEN',
+    'HTD': ['MAV', 'ZC', 'SSC', 'WL'],
+    'TSTD': ['MAVFD','DASDV','WAMP','ZC','MFL','SAMPEN',
                'M0','M2','M4','SPARSI','IRF','WLF'],
-    'DFTR':  ['DFTR'],
-    'ITD':   ['ISD','COR','MDIFF','MLK'],
+    'DFTR': ['DFTR'],
+    'ITD': ['ISD','COR','MDIFF','MLK'],
     'HJORTH':['ACT','MOB','COMP'],
-    'LS4':   ['LS', 'MFL', 'MSR', 'WAMP'],
-    'LS9':   ['LS', 'MFL', 'MSR', 'WAMP', 'ZC', 'RMS',
+    'LS4': ['LS', 'MFL', 'MSR', 'WAMP'],
+    'LS9': ['LS', 'MFL', 'MSR', 'WAMP', 'ZC', 'RMS',
                'IAV', 'DASDV', 'VAR'],
     'TDPSD': ['M0','M2','M4','SPARSI','IRF','WLF'],
-    'TDAR':  ['MAV', 'ZC', 'SSC', 'WL', 'AR'],
-    'COMB':  ['WL', 'SSC', 'LD', 'AR9'],
-    'MSWT':  ['WENG','WV','WWL','WENT'],
-    'RMS':   ['RMS'],
-    'WENG':  ['WENG'],
+    'TDAR': ['MAV', 'ZC', 'SSC', 'WL', 'AR'],
+    'COMB': ['WL', 'SSC', 'LD', 'AR9'],
+    'MSWT': ['WENG','WV','WWL','WENT'],
+    'RMS': ['RMS'],
+    'WENG': ['WENG'],
 }
 feat_list = feature_groups['WENG'] # Decided based on cross_feats.py
 feat_dic = {}
@@ -61,11 +61,11 @@ for f in feat_list:
 # load raw windows
 TAG = 'raw'
 train_windows = np.load(join(PICKLE_PATH, f'train_windows_{TAG}.npy'), mmap_mode=MMAP_MODE)
-train_meta    = np.load(join(PICKLE_PATH, f'train_meta_{TAG}.npy'),    allow_pickle=True).item()
-val_windows   = np.load(join(PICKLE_PATH, f'val_windows_{TAG}.npy'),   mmap_mode=MMAP_MODE)
-val_meta      = np.load(join(PICKLE_PATH, f'val_meta_{TAG}.npy'),      allow_pickle=True).item()
-test_windows  = np.load(join(PICKLE_PATH, f'test_windows_{TAG}.npy'),  mmap_mode=MMAP_MODE)
-test_meta     = np.load(join(PICKLE_PATH, f'test_meta_{TAG}.npy'),     allow_pickle=True).item()
+train_meta = np.load(join(PICKLE_PATH, f'train_meta_{TAG}.npy'),    allow_pickle=True).item()
+val_windows = np.load(join(PICKLE_PATH, f'val_windows_{TAG}.npy'),   mmap_mode=MMAP_MODE)
+val_meta = np.load(join(PICKLE_PATH, f'val_meta_{TAG}.npy'),      allow_pickle=True).item()
+test_windows = np.load(join(PICKLE_PATH, f'test_windows_{TAG}.npy'),  mmap_mode=MMAP_MODE)
+test_meta = np.load(join(PICKLE_PATH, f'test_meta_{TAG}.npy'),     allow_pickle=True).item()
 
 if IS_MAIN:
     print(f"\n{'═'*60}")
@@ -74,20 +74,20 @@ if IS_MAIN:
 
 # extract features 
 # full window: (N, F) for LDA and MLP
-tr_full  = extract_full(train_windows, feat_list, feat_dic)
-va_full  = extract_full(val_windows,   feat_list, feat_dic)
-te_full  = extract_full(test_windows,  feat_list, feat_dic)
-n_feat   = tr_full.shape[1]   # CH × n_feats_per_channel
+tr_full = extract_full(train_windows, feat_list, feat_dic)
+va_full = extract_full(val_windows,   feat_list, feat_dic)
+te_full = extract_full(test_windows,  feat_list, feat_dic)
+n_feat = tr_full.shape[1]   # CH × n_feats_per_channel
 
 # sub-windowed: (N, 4, F) for LSTM and CNN_Feat
-tr_sub   = extract_sub(train_windows, feat_list, feat_dic)
-va_sub   = extract_sub(val_windows,   feat_list, feat_dic)
-te_sub   = extract_sub(test_windows,  feat_list, feat_dic)
+tr_sub = extract_sub(train_windows, feat_list, feat_dic)
+va_sub = extract_sub(val_windows,   feat_list, feat_dic)
+te_sub = extract_sub(test_windows,  feat_list, feat_dic)
 n_feat_sub = tr_sub.shape[-1]  # F per sub-window
 
 # normalize — fit on train only
 train_hcf, val_hcf, test_hcf = normalize_features(tr_full, va_full, te_full)
-train_shcf, val_shcf, test_shcf  = normalize_features(tr_sub,  va_sub,  te_sub)
+train_shcf, val_shcf, test_shcf = normalize_features(tr_sub,  va_sub,  te_sub)
 
 
 # class weights (on training labels)
@@ -99,51 +99,50 @@ weights = torch.tensor(
 weights = None       # data already ~balanced; no reweighting needed
 
 # model registry
-#   key -> (model_instance, train_data, val_data, test_data, name)
 
 REGISTRY = {
     'lda': None,   # handled separately below, sklearn only
 
     'mlp': dict(
-        model      = MLP(n_features=n_feat),
+        model = MLP(n_features=n_feat),
         train_data = train_hcf,       # (N, 8)
-        val_data   = val_hcf,
-        test_data  = test_hcf,
+        val_data = val_hcf,
+        test_data = test_hcf,
     ),
 
     'lstm_hcf': dict(
-        model      = LSTM_HCF(n_feat_sub, n_sub=N_SUB),
+        model = LSTM_HCF(n_feat_sub, n_sub=N_SUB),
         train_data = train_shcf,    # (N, 4, 8)
-        val_data   = val_shcf,
-        test_data  = test_shcf,
+        val_data = val_shcf,
+        test_data = test_shcf,
     ),
 
     'cnn_hcf': dict(
-        model      = CNN_HCF(n_feat_sub),
+        model = CNN_HCF(n_feat_sub),
         train_data = train_shcf.transpose(0, 2, 1),    # (N, 8, 4)
-        val_data   = val_shcf.transpose(0, 2, 1),
-        test_data  = test_shcf.transpose(0, 2, 1),
+        val_data = val_shcf.transpose(0, 2, 1),
+        test_data = test_shcf.transpose(0, 2, 1),
     ),
 
     'lstm': dict(
-        model      = LSTM(),
+        model = LSTM(),
         train_data = train_windows,   # (N, 8, 40)
-        val_data   = val_windows,
-        test_data  = test_windows,
+        val_data = val_windows,
+        test_data = test_windows,
     ),
 
     'cnn': dict(
-        model      = CNN(),
+        model = CNN(),
         train_data = train_windows,   # (N, 8, 40)
-        val_data   = val_windows,
-        test_data  = test_windows,
+        val_data = val_windows,
+        test_data = test_windows,
     ),
 
     'mhcnn': dict(
-        model      = MHCNN(),
+        model = MHCNN(),
         train_data = train_windows,   # (N, 8, 40)
-        val_data   = val_windows,
-        test_data  = test_windows,
+        val_data = val_windows,
+        test_data = test_windows,
     ),
 }
 
@@ -176,7 +175,7 @@ for MODEL_KEY in REGISTRY.keys():
                                     batch=BATCH_SIZE,
                                     rank=RANK, world_size=WORLD_SIZE,
                                     shuffle=True)
-    val_loader   = create_loader_ddp(cfg['val_data'], val_meta['classes'],
+    val_loader = create_loader_ddp(cfg['val_data'], val_meta['classes'],
                                     val_meta['subjects'],
                                     batch=BATCH_SIZE,
                                     rank=RANK, world_size=WORLD_SIZE,

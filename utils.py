@@ -47,7 +47,7 @@ EPOCHS = 300; BATCH_SIZE = 2048; DROPOUT = 0.2; PATIENCE = 15
 LR_FACTOR = 0.6; LR_PATIENCE = 7; LR_INIT = 5e-4; LR_MIN = 1e-6
 
 RN_PRIOR_WEIGHT = 0 # 120 for 3s
-N_SUB     = 4       # 4 sub-windows × 10 samples = 40 samples total
+N_SUB = 4       # 4 sub-windows × 10 samples = 40 samples total
 
 N_SUBJECTS = 306; MARGIN = 0.5; W_HARD = 1.0; W_SOFT = 0.0
 ALPHA_START = 0.01; ALPHA_END = 0.25; WARMUP = 25
@@ -1570,9 +1570,9 @@ def evaluate_ddp(model, loader, loss_fn,
             user_idx = (yb[mask] * CLASSES + preds[mask]).clamp(0, CLASSES * CLASSES - 1)
             user_conf_matrices[user_id] += torch.bincount(user_idx, minlength=CLASSES * CLASSES).float().view(CLASSES, CLASSES)
 
-    dist.all_reduce(lsum,            op=dist.ReduceOp.SUM)
-    dist.all_reduce(cor,             op=dist.ReduceOp.SUM)
-    dist.all_reduce(tot,             op=dist.ReduceOp.SUM)
+    dist.all_reduce(lsum, op=dist.ReduceOp.SUM)
+    dist.all_reduce(cor, op=dist.ReduceOp.SUM)
+    dist.all_reduce(tot, op=dist.ReduceOp.SUM)
     dist.all_reduce(val_conf_matrix, op=dist.ReduceOp.SUM)
 
     user_conf_matrices_list = [None] * world_size
@@ -1881,15 +1881,15 @@ class EMGAugment(nn.Module):
       rotate : the band is donned at a different rotation, so each
                electrode sits over a different muscle. On a circular
                electrode ring this is a cyclic shift of the channels.
-      gain   : skin electrode impedance, subcutaneous fat, muscle cross
+      gain : skin electrode impedance, subcutaneous fat, muscle cross
                section and effort all rescale amplitude, differently per
                electrode. This is the user specific amplitude factor the
                encoder otherwise latches onto. Drawn log uniform so a
                1.25x and a 0.8x gain are equally likely.
-      warp   : contraction intensity is not stationary across a 200 ms
+      warp : contraction intensity is not stationary across a 200 ms
                window. A smooth positive multiplicative envelope models
                that drift without changing the gesture identity.
-      noise  : zero mean Gaussian at a controlled SNR per channel,
+      noise : zero mean Gaussian at a controlled SNR per channel,
                modelling the electrical noise floor and session to
                session SNR changes from sweat, skin prep and aging.
 

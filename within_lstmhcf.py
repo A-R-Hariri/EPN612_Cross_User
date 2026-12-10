@@ -97,9 +97,9 @@ for rep in REPS:
                 data = data_s.isolate_data("reps", list(range(20, 25)), fast=True)
                 test_windows, test_meta = data.parse_windows(SEQ, INC)
 
-                train_windows   = extract_sub(train_windows, feat_list, feat_dic)
-                val_windows   = extract_sub(val_windows,   feat_list, feat_dic)
-                test_windows   = extract_sub(test_windows,  feat_list, feat_dic)
+                train_windows = extract_sub(train_windows, feat_list, feat_dic)
+                val_windows = extract_sub(val_windows,   feat_list, feat_dic)
+                test_windows = extract_sub(test_windows,  feat_list, feat_dic)
                 n_feat_sub = train_windows.shape[-1]  # F per sub-window
 
                 train_windows, val_windows, test_windows  = normalize_features(
