@@ -8,7 +8,7 @@ This repository is the **offline** part of the work. The **online** part, a real
 
 ## Paper
 
-This uses both repositories: https://doi.org/10.48550/arXiv.2610.24802
+This paper uses both repositories (paper 1): https://doi.org/10.48550/arXiv.2610.24802
 
 - This repository: trains the calibration-free (cross-user) models and gives the offline results.
 - [Fitts_Law_with_Physics](https://github.com/A-R-Hariri/Fitts_Law_with_Physics): runs the online study with those models and gives the online results.
@@ -353,7 +353,7 @@ Numbers, statistics, and figures are in the thesis and the papers, not in this r
 
 ## Author
 
-Amir Hariri, Institute of Biomedical Engineering, University of New Brunswick.
+Amir Reza Hariri, Institute of Biomedical Engineering, University of New Brunswick.
 
 ## License
 
