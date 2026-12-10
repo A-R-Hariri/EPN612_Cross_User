@@ -17,9 +17,7 @@
 /figures
 /fitts_results
 /Analysis
-/paper1
-/paper2
-/paper3
+/paper*/
 /runnorm_diagnostic
 emg_epn100.py
 fitts_analysis.py
