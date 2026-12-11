@@ -1,10 +1,11 @@
 /__pycache__
-/Archive
-/EPN612
-/user_sgt
-/checkpoints
-/pickles*
-/Data
+archive/
+EPN612/
+user_sgt/
+checkpoints/
+fitts_logs/
+pickles*
+data
 *.pkl
 *.pt
 *.npy
@@ -14,11 +15,10 @@
 *.json
 *_PROCESSED
 
-/figures
-/fitts_results
-/Analysis
-/paper*/
-/runnorm_diagnostic
+figures/
+fitts_results/
+analysis/
+paper*/
 emg_epn100.py
 fitts_analysis.py
 *test*

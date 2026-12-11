@@ -5,6 +5,7 @@ os.environ["CUDA_VISIBLE_DEVICES"] = sys.argv[1] if len(sys.argv) > 1 else "0"
 
 import numpy as np, pandas as pd
 from sklearn.decomposition import PCA
+from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import silhouette_score
 from scipy import stats
 from itertools import combinations
@@ -37,6 +38,15 @@ os.makedirs(OUT_DIR, exist_ok=True)
 
 ACTIVE = np.array([1, 2, 3, 4])
 CLASS_NAMES = ['NM', 'HC', 'FX', 'EX', 'HO']
+
+# libemg feature lists, feature index = feature x CH + channel
+FEATS = {'WENG': (['WENG'], {'WENG_fs': SAMPLING_RATE}), 'HTD': (['MAV', 'ZC', 'SSC', 'WL'], {})}
+HTD_COLS = {'MAV': slice(0, CH), 'ZC': slice(CH, 2 * CH), 'SSC': slice(2 * CH, 3 * CH), 'WL': slice(3 * CH, 4 * CH)}
+HTD_LOG = np.concatenate([np.arange(4 * CH)[HTD_COLS['MAV']], np.arange(4 * CH)[HTD_COLS['WL']]])
+# added before the log of MAV and WL, as libemg WENG
+LOG_EPS = 1e-10
+RLI_PCTILE = 90
+CHUNK = 500_000
 
 
 # ======== FEATURE LOADING ========
@@ -181,6 +191,123 @@ def fisher_ratio(U, y):
         sb += Uc.shape[0] * float(d @ d)
         sw += float(((Uc - Uc.mean(0)) ** 2).sum())
     return float(sb / sw) if sw > 1e-12 else np.nan
+
+
+# ======== PAPER 2 INDICES ========
+def log_features(space, Z):
+    # WENG: stored log-energies; HTD: log MAV and log WL, ZC and SSC as stored
+    X = np.array(Z, dtype=np.float64, copy=True)
+    if space == 'HTD':
+        X[:, HTD_LOG] = np.log(X[:, HTD_LOG] + LOG_EPS)
+    return X
+
+
+def remove_gain(space, X):
+    X = np.array(X, copy=True)
+    if space == 'WENG':
+        return X - X.mean(axis=1, keepdims=True)
+    X[:, HTD_LOG] -= X[:, HTD_LOG].mean(axis=1, keepdims=True)
+    return X
+
+
+def window_gain(space, X):
+    # mean of the log-amplitude features
+    return X.mean(axis=1) if space == 'WENG' else X[:, HTD_LOG].mean(axis=1)
+
+
+def versions(space, Z):
+    X = log_features(space, Z)
+    return {'std': X, 'gn': remove_gain(space, X)}
+
+
+def within_fit(X):
+    Xs = StandardScaler().fit_transform(X)
+    return PCA(n_components=N_PC, random_state=SEED).fit(Xs).transform(Xs)
+
+
+def fit_basis(X):
+    # cross-fit basis on the gain-removed features of the drawn training windows
+    sc = StandardScaler().fit(X)
+    return {'scaler': sc, 'pca': PCA(n_components=N_PC, random_state=SEED).fit(sc.transform(X))}
+
+
+def project(b, X):
+    return b['pca'].transform(b['scaler'].transform(X))
+
+
+def asi(U, y):
+    global RNG
+    RNG = np.random.default_rng(SEED)
+    return angular_separability(U, y)
+
+
+def gesture_directions(P, y):
+    # unit direction of each gesture's centroid from the rest centre, None if a class is too small
+    if np.sum(y == 0) < MIN_CLASS_WINDOWS or min(np.sum(y == c) for c in ACTIVE) < MIN_CLASS_WINDOWS:
+        return None
+    r, U = polar_coords(P, y)
+    V = U * r[:, None]
+    D = np.stack([V[y == c].mean(0) for c in ACTIVE])
+    return D / np.linalg.norm(D, axis=1, keepdims=True)
+
+
+def alignment(P, y, T):
+    # DAI
+    D = gesture_directions(P, y)
+    return np.nan if D is None else float(np.mean(np.diag(D @ T.T)))
+
+
+def kernel_rli(r, y):
+    g = np.isin(y, ACTIVE)
+    if (~g).sum() < MIN_CLASS_WINDOWS or g.sum() < MIN_CLASS_WINDOWS:
+        return np.nan
+    s = np.percentile(r[~g], RLI_PCTILE)
+    return float(np.mean(np.exp(-r[g] ** 2 / (2 * s ** 2))))
+
+
+def intensity(g, y):
+    # contraction level and range of the window gain relative to the median rest gain
+    rest, act = y == 0, np.isin(y, ACTIVE)
+    if rest.sum() < MIN_CLASS_WINDOWS or act.sum() < MIN_CLASS_WINDOWS:
+        return np.nan, np.nan
+    g = g - np.median(g[rest])
+    p10, p90 = np.percentile(g[act], [10, 90])
+    return float(np.median(g[act])), float(p90 - p10)
+
+
+def training_directions(P, y, users):
+    # each training user's windows relative to that user's rest centre
+    sums, counts = np.zeros((ACTIVE.size, P.shape[1])), np.zeros(ACTIVE.size)
+    for _, idx in users:
+        yu = y[idx]
+        r, U = polar_coords(P[idx], yu)
+        V = U * r[:, None]
+        for j, c in enumerate(ACTIVE):
+            sums[j] += V[yu == c].sum(0)
+            counts[j] += np.sum(yu == c)
+    T = sums / counts[:, None]
+    return T / np.linalg.norm(T, axis=1, keepdims=True)
+
+
+def basis_from(space, F, rows, y, users):
+    # cross-fit basis on the drawn rows, training directions over all training windows
+    b = fit_basis(versions(space, np.asarray(F[rows]))['gn'])
+    P = np.empty((F.shape[0], N_PC))
+    for i in range(0, F.shape[0], CHUNK):
+        P[i:i + CHUNK] = project(b, versions(space, np.asarray(F[i:i + CHUNK]))['gn'])
+    b['T'] = training_directions(P, y, users)
+    del P
+    gc.collect()
+    return b
+
+
+def user_indices(space, Z, y, b):
+    # ASI and DAI with gain removed, RLI and level without
+    X = versions(space, Z)
+    r_std, _ = polar_coords(within_fit(X['std']), y)
+    _, U_gn = polar_coords(within_fit(X['gn']), y)
+    return {'ASI': asi(U_gn, y), 'DAI': alignment(project(b, X['gn']), y, b['T']),
+            'level': intensity(window_gain(space, X['std']), y)[0], 'RLI': kernel_rli(r_std, y)}
 
 
 # ======== PER-USER PIPELINE ========
